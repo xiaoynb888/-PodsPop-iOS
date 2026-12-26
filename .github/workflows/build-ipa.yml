@@ -1,1 +1,49 @@
+name: Build PodsPop Unsigned IPA
 
+on:
+workflow_dispatch:
+push:
+branches:
+- main
+
+permissions:
+contents: read
+
+jobs:
+build:
+runs-on: macos-14
+timeout-minutes: 30
+
+steps:
+  - name: Checkout
+    uses: actions/checkout@v4
+  - name: Find and extract project ZIP
+    run: |
+      ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' -type f | head -n 1)
+      if [ -z "$ZIP_FILE" ]; then
+        echo "找不到工程 ZIP 文件"
+        exit 1
+      fi
+      mkdir source
+      unzip -q "$ZIP_FILE" -d source
+      PROJECT_DIR=$(dirname "$(find source -name PodsPop.xcodeproj -type d | head -n 1)")
+      if [ -z "$PROJECT_DIR" ]; then
+        echo "找不到 Xcode 工程"
+        exit 1
+      fi
+      echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+  - name: Validate project
+    run: |
+      cd "$PROJECT_DIR"
+      python3 tools/validate_project.py
+  - name: Build unsigned IPA
+    run: |
+      cd "$PROJECT_DIR"
+      bash build-ipa.sh
+      cp PodsPop-unsigned.ipa "$GITHUB_WORKSPACE/"
+  - name: Upload IPA
+    uses: actions/upload-artifact@v4
+    with:
+      name: PodsPop-unsigned-ipa
+      path: PodsPop-unsigned.ipa
+      retention-days: 30
